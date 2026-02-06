@@ -1,2 +1,16 @@
 2026-02-06 14:33:10 | INFO | Set CWD to C:\Users\nam\Desktop\piper
 2026-02-06 14:33:10 | INFO | Starting Piper GUI
+2026-02-06 16:23:25 | INFO | Set CWD to C:\Users\nam\Desktop\piper
+2026-02-06 16:23:25 | INFO | Starting Piper GUI
+2026-02-06 16:24:02 | INFO | Elapsed time: 36.84 seconds (0.61 minutes)
+2026-02-06 16:46:38 | INFO | Set CWD to C:\Users\nam\Desktop\piper
+2026-02-06 16:46:38 | INFO | Starting Piper GUI
+2026-02-06 16:51:52 | INFO | Elapsed time: 314.25 seconds (5.24 minutes)
+2026-02-06 16:51:58 | INFO | Set CWD to C:\Users\nam\Desktop\piper
+2026-02-06 16:51:58 | INFO | Starting Piper GUI
+2026-02-06 16:52:16 | INFO | Synthesize started | speed=1.0 | text_len=68104
+2026-02-06 17:22:53 | INFO | Synthesize completed
+2026-02-06 17:22:53 | INFO | MP3 export started | output=C:/Users/nam/Desktop/ssss.mp3
+2026-02-06 17:23:06 | INFO | MP3 export success | time=13.16s
+2026-02-06 17:23:06 | INFO | Temp WAV removed
+2026-02-06 17:24:32 | INFO | Elapsed time: 1953.92 seconds (32.57 minutes)

@@ -4,7 +4,7 @@ import sounddevice as sd
 import numpy as np
 import os
 import time
-from pydub import AudioSegment
+import re
 from tkinter import messagebox
 from logger_config import get_logger
 
@@ -15,70 +15,137 @@ from logger_config import get_logger
 PIPER_EXE = r"C:\Users\nam\anaconda3\Scripts\piper.exe"
 MODEL_PATH = r"C:\Users\nam\Desktop\piper\models\en_US-joe-medium.onnx"
 TEMP_WAV = r"C:\Users\nam\Desktop\piper\temp_output.wav"
+
 logger = get_logger()
 
-def synthesize(text, speed):
+
+# ────────────────────────────────────────────────
+# TIỆN ÍCH
+# ────────────────────────────────────────────────
+def split_sentences(text):
+    """
+    Tách câu để tạo pause tự nhiên
+    """
+    text = text.strip()
+    sentences = re.split(r'(?<=[.!?])\s+', text)
+    return [s for s in sentences if s]
+
+
+# ────────────────────────────────────────────────
+# TTS + AUTO PAUSE
+# ────────────────────────────────────────────────
+def synthesize_with_pause(text, speed=1.0, progress_cb=None):
     logger.info(
         "Synthesize started | speed=%s | text_len=%d",
         speed, len(text)
     )
 
-# ────────────────────────────────────────────────
-# HÀM XỬ LÝ ÂM THANH
-# ────────────────────────────────────────────────
-def synthesize(text, speed=1.0):
-    """Tổng hợp giọng nói ra file WAV tạm"""
-    try:
+    sentences = split_sentences(text)
+    final_audio = []
+    sr = 22050
+
+    if progress_cb:
+        progress_cb(5)
+
+    for i, sentence in enumerate(sentences):
         subprocess.run(
             [
                 PIPER_EXE,
                 "--model", MODEL_PATH,
                 "--output-file", TEMP_WAV,
-                "--length_scale", str(speed),
+                "--length_scale", str(speed)
             ],
-            input=text.strip() + "\n",
+            input=sentence.strip() + "\n",
             text=True,
-            encoding='utf-8',
-            errors='replace',
+            encoding="utf-8",
             capture_output=True,
             check=True
         )
-        return True
-    except subprocess.CalledProcessError as e:
-        err = e.stderr or e.stdout or "Không rõ lỗi"
-        messagebox.showerror("Lỗi Piper", f"Piper thất bại:\n{err}")
-        return False
+
+        audio, sr = sf.read(TEMP_WAV, dtype="float32")
+        if audio.ndim > 1:
+            audio = np.mean(audio, axis=1)
+
+        final_audio.append(audio)
+
+        # Auto pause giống người thật
+        pause = 0.35 if sentence.strip().endswith((".", "!", "?")) else 0.15
+        final_audio.append(np.zeros(int(pause * sr)))
+
+        if progress_cb:
+            progress_cb(5 + int(70 * (i + 1) / len(sentences)))
+
+    sf.write(TEMP_WAV, np.concatenate(final_audio), sr)
+
+    if progress_cb:
+        progress_cb(80)
+
+    logger.info("Synthesize completed")
+    return True
 
 
+
+# ────────────────────────────────────────────────
+# PHÁT ÂM THANH
+# ────────────────────────────────────────────────
 def play_audio():
-    """Phát âm thanh từ file WAV tạm"""
     try:
-        audio_data, sample_rate = sf.read(TEMP_WAV, dtype='float32')
-        if len(audio_data.shape) > 1 and audio_data.shape[1] > 1:
-            audio_data = np.mean(audio_data, axis=1)
-        sd.play(audio_data, sample_rate)
+        audio, sr = sf.read(TEMP_WAV, dtype="float32")
+        if audio.ndim > 1:
+            audio = np.mean(audio, axis=1)
+        sd.play(audio, sr)
         sd.wait()
     except Exception as e:
         messagebox.showerror("Lỗi phát", str(e))
 
 
-def save_to_mp3(save_path):
-    """Convert WAV tạm sang MP3 và lưu"""
+# ────────────────────────────────────────────────
+# XUẤT MP3 SIÊU NHANH (FFMPEG)
+# ────────────────────────────────────────────────
+def save_to_mp3_ffmpeg(save_path):
+    logger.info("MP3 export started | output=%s", save_path)
+    start = time.time()
+
     try:
-        audio = AudioSegment.from_wav(TEMP_WAV)
-        audio.export(save_path, format="mp3", bitrate="192k")
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-y",
+                "-loglevel", "error",
+                "-i", TEMP_WAV,
+                "-vn",
+                "-ac", "1",
+                "-ar", "44100",
+                "-b:a", "160k",
+                save_path
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE
+        )
+
+        logger.info(
+            "MP3 export success | time=%.2fs",
+            time.time() - start
+        )
         return True
-    except Exception as e:
-        messagebox.showerror("Lỗi convert MP3", 
-                           f"Không convert được:\n{str(e)}\n(Kiểm tra FFmpeg đã cài & thêm PATH chưa?)")
+
+    except subprocess.CalledProcessError as e:
+        logger.error("FFmpeg error: %s", e.stderr.decode())
+        messagebox.showerror(
+            "FFmpeg Error",
+            "Không convert được MP3.\nKiểm tra FFmpeg PATH."
+        )
         return False
 
 
+# ────────────────────────────────────────────────
+# CLEANUP
+# ────────────────────────────────────────────────
 def cleanup_temp():
-    """Xóa file WAV tạm"""
     if os.path.exists(TEMP_WAV):
         try:
-            time.sleep(0.5)
             os.remove(TEMP_WAV)
+            logger.info("Temp WAV removed")
         except:
             pass
